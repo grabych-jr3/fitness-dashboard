@@ -23,20 +23,24 @@ export function durationMinutes(w: Workout): number | null {
 export interface HeatDay {
   date: IsoDate
   count: number
+  /** cardio sessions that day */
+  cardio: number
   future: boolean
 }
 
 /** Columns of weeks (Monday first), the last one containing `today`. */
-export function heatmap(workouts: readonly Workout[], today: IsoDate, weeks: number): HeatDay[][] {
+export function heatmap(workouts: readonly Workout[], today: IsoDate, weeks: number, cardio: readonly { date: IsoDate }[] = []): HeatDay[][] {
   const counts = new Map<IsoDate, number>()
   for (const w of finished(workouts)) counts.set(w.date, (counts.get(w.date) ?? 0) + 1)
+  const cardioCounts = new Map<IsoDate, number>()
+  for (const c of cardio) cardioCounts.set(c.date, (cardioCounts.get(c.date) ?? 0) + 1)
   const lastMonday = weekRange(today).from
   const cols: HeatDay[][] = []
   for (let c = weeks - 1; c >= 0; c--) {
     const monday = addDays(lastMonday, -7 * c)
     cols.push(Array.from({ length: 7 }, (_, i) => {
       const date = addDays(monday, i)
-      return { date, count: counts.get(date) ?? 0, future: date > today }
+      return { date, count: counts.get(date) ?? 0, cardio: cardioCounts.get(date) ?? 0, future: date > today }
     }))
   }
   return cols

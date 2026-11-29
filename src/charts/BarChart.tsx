@@ -11,6 +11,7 @@ export default function BarChart({
   tip,
   height = 200,
   minLabelGap = 52,
+  color = 'var(--accent)',
 }: {
   labels: string[]
   values: number[]
@@ -19,6 +20,7 @@ export default function BarChart({
   height?: number
   /** minimum px between x labels before some are skipped */
   minLabelGap?: number
+  color?: string
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
@@ -66,7 +68,7 @@ export default function BarChart({
                     height={Math.max(0, y(0) - top)}
                     rx={6}
                     className={'svg-bar' + (hover !== null && hover !== i ? ' is-dim' : '')}
-                    style={{ fill: 'var(--accent)', animationDelay: `${i * 0.03}s` }}
+                    style={{ fill: color, animationDelay: `${i * 0.03}s` }}
                   />
                 )}
                 {i % every === 0 && (

@@ -11,7 +11,7 @@ import { Glass } from '../glass'
 export default function ScanToast() {
   const { pathname } = useLocation()
   const counts = useLiveQuery(async () => {
-    const all = await db.drafts.toArray()
+    const all = (await db.drafts.toArray()).filter((d) => d.kind !== 'cardio')
     return {
       processing: all.filter((d) => d.status === 'processing').length,
       done: all.filter((d) => d.status === 'done').map((d) => d.id!),

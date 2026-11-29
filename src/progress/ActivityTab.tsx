@@ -5,26 +5,29 @@ import { useWidth } from '../charts/useWidth.ts'
 import { db } from '../data/db.ts'
 import { toIsoDate } from '../data/dates.ts'
 import { useSettings, useTemplates } from '../data/hooks.ts'
-import type { Workout } from '../data/types.ts'
+import type { CardioSession, Workout } from '../data/types.ts'
+import { MACHINES } from '../cardio/cardio.ts'
 import { Glass, Segmented } from '../glass'
 import { fmtDate } from '../lib/format.ts'
 import { durationMinutes, fmtMinutes, heatmap, monthTitle, periodBounds, periodStats, WEEKDAYS, WEEKDAYS_FULL, weekStreak, type PeriodKind } from './activity.ts'
 import './activity.css'
+import '../cardio/cardio.css'
 
 const CELL = 14
 const GAP = 4
 const LABEL_W = 24
 const MONTHS_SHORT = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру']
 
-function Heatmap({ workouts, names }: { workouts: Workout[]; names: Map<number, string> }) {
+function Heatmap({ workouts, names, cardio }: { workouts: Workout[]; names: Map<number, string>; cardio: CardioSession[] }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [picked, setPicked] = useState<string | null>(null)
   const today = toIsoDate()
   const weeks = Math.max(8, Math.min(26, Math.floor((width - LABEL_W + GAP) / (CELL + GAP))))
-  const cols = heatmap(workouts, today, weeks)
+  const cols = heatmap(workouts, today, weeks, cardio)
   const top = 16
   const h = top + 7 * (CELL + GAP)
   const pickedWs = picked ? workouts.filter((w) => w.finishedAt && w.date === picked) : []
+  const pickedCardio = picked ? cardio.filter((c) => c.date === picked) : []
 
   return (
     <div ref={ref} className="heat">
@@ -49,22 +52,19 @@ function Heatmap({ workouts, names }: { workouts: Workout[]; names: Map<number, 
                     {MONTHS_SHORT[+month - 1]}
                   </text>
                 )}
-                {col.map((d, r) =>
-                  d.future ? null : (
-                    <rect
-                      key={d.date}
-                      x={x}
-                      y={top + r * (CELL + GAP)}
-                      width={CELL}
-                      height={CELL}
-                      rx={4}
-                      className={`heat-cell heat-${Math.min(d.count, 2)}${d.date === today ? ' heat-today' : ''}${d.date === picked ? ' heat-picked' : ''}`}
-                      onClick={() => setPicked(d.date === picked ? null : d.date)}
-                    >
-                      <title>{`${fmtDate(d.date, 'full')}: ${d.count ? `${d.count} трен.` : 'відпочинок'}`}</title>
-                    </rect>
-                  ),
-                )}
+                {col.map((d, r) => {
+                  if (d.future) return null
+                  const y = top + r * (CELL + GAP)
+                  const cls = `heat-cell ${d.count ? `heat-${Math.min(d.count, 2)}` : d.cardio ? 'heat-cardio' : 'heat-0'}${d.date === today ? ' heat-today' : ''}${d.date === picked ? ' heat-picked' : ''}`
+                  return (
+                    <g key={d.date} onClick={() => setPicked(d.date === picked ? null : d.date)} className="heat-day">
+                      <rect x={x} y={y} width={CELL} height={CELL} rx={4} className={cls}>
+                        <title>{`${fmtDate(d.date, 'full')}: ${d.count || d.cardio ? [d.count ? `${d.count} трен.` : '', d.cardio ? 'кардіо' : ''].filter(Boolean).join(' + ') : 'відпочинок'}`}</title>
+                      </rect>
+                      {d.count > 0 && d.cardio > 0 && <path d={`M${x + CELL} ${y + 4}V${y + CELL - 4}a4 4 0 0 1 -4 4H${x + 4}Z`} className="heat-cardio" pointerEvents="none" />}
+                    </g>
+                  )
+                })}
               </g>
             )
           })}
@@ -73,8 +73,11 @@ function Heatmap({ workouts, names }: { workouts: Workout[]; names: Map<number, 
       <p className="lg-muted heat-picked-text">
         {picked
           ? `${fmtDate(picked, 'full')}: ${
-              pickedWs.length
-                ? pickedWs.map((w) => `${w.templateId !== undefined ? (names.get(w.templateId) ?? 'шаблон') : 'вільне'}${durationMinutes(w) !== null ? `, ${fmtMinutes(durationMinutes(w)!)}` : ''}`).join(' · ')
+              pickedWs.length || pickedCardio.length
+                ? [
+                    ...pickedWs.map((w) => `${w.templateId !== undefined ? (names.get(w.templateId) ?? 'шаблон') : 'вільне'}${durationMinutes(w) !== null ? `, ${fmtMinutes(durationMinutes(w)!)}` : ''}`),
+                    ...pickedCardio.map((c) => `${MACHINES[c.machine].emoji} кардіо ${c.minutes} хв`),
+                  ].join(' · ')
                 : 'відпочинок'
             }`
           : 'Торкнись дня, щоб побачити тренування.'}
@@ -83,13 +86,15 @@ function Heatmap({ workouts, names }: { workouts: Workout[]; names: Map<number, 
   )
 }
 
-function Stats({ workouts }: { workouts: Workout[] }) {
+function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSession[] }) {
   const [kind, setKind] = useState<PeriodKind>('month')
   const [offset, setOffset] = useState(0)
   const today = toIsoDate()
   const first = workouts.filter((w) => w.finishedAt).map((w) => w.date).sort()[0]
   const { from, to } = periodBounds(kind, today, offset, first)
   const s = periodStats(workouts, from, to)
+  const cardioIn = cardio.filter((c) => c.date >= from && c.date <= to)
+  const cardioMin = cardioIn.reduce((a, c) => a + c.minutes, 0)
   const earliestOffset = first ? (+today.slice(0, 4) - +first.slice(0, 4)) * 12 + (+today.slice(5, 7) - +first.slice(5, 7)) : 0
 
   return (
@@ -138,9 +143,14 @@ function Stats({ workouts }: { workouts: Workout[] }) {
           <span className="lg-muted">{s.totalMinutes ? `разом ${fmtMinutes(s.totalMinutes)}` : '—'}</span>
         </div>
       </div>
+      {cardioIn.length > 0 && (
+        <p className="act-cardio-line">
+          🏃 Кардіо: <b>{cardioIn.length}</b> {cardioIn.length === 1 ? 'сесія' : 'сесій'}, <b>{fmtMinutes(cardioMin)}</b>
+        </p>
+      )}
       {s.count > 0 ? (
         <>
-          <h3 className="act-sub">Дні тижня</h3>
+          <h3 className="act-sub">Дні тижня (силові)</h3>
           <BarChart minLabelGap={30} label="Тренування за днями тижня" labels={[...WEEKDAYS]} values={s.byWeekday} height={150} tip={(i) => ({ title: WEEKDAYS_FULL[i], lines: [`${s.byWeekday[i]} трен.`] })} />
           <p className="lg-muted chart-note">
             Найчастіше: <b>{s.topDays.map((d) => WEEKDAYS_FULL[d]).join(', ')}</b>. Тривалість — від «почати» до «завершити»; тренування довші за 4 год не враховуються.
@@ -156,10 +166,11 @@ function Stats({ workouts }: { workouts: Workout[] }) {
 /** Progress → Звички: calendar heatmap, weekly streak and period stats. */
 export default function ActivityTab() {
   const workouts = useLiveQuery(() => db.workouts.toArray(), [])
+  const cardio = useLiveQuery(() => db.cardio.toArray(), [])
   const templates = useTemplates()
   const settings = useSettings()
   const names = useMemo(() => new Map((templates ?? []).map((t) => [t.id!, t.name])), [templates])
-  if (!workouts) return null
+  if (!workouts || !cardio) return null
   const target = settings.trainingDays?.length || 3
   const streak = weekStreak(workouts, toIsoDate(), target)
 
@@ -167,7 +178,15 @@ export default function ActivityTab() {
     <>
       <Glass padded>
         <h2 className="lg-h2">Календар</h2>
-        <Heatmap workouts={workouts} names={names} />
+        <Heatmap workouts={workouts} names={names} cardio={cardio} />
+        <div className="heat-legend lg-muted">
+          <span>
+            <i className="heat-1" /> силове
+          </span>
+          <span>
+            <i className="heat-cardio" /> кардіо
+          </span>
+        </div>
         <div className="act-streak">
           <span className="act-fire" aria-hidden="true">
             🔥
@@ -187,7 +206,7 @@ export default function ActivityTab() {
           </div>
         </div>
       </Glass>
-      <Stats workouts={workouts} />
+      <Stats workouts={workouts} cardio={cardio} />
     </>
   )
 }

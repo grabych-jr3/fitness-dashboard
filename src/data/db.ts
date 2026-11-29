@@ -1,5 +1,5 @@
 import { Dexie, type EntityTable } from 'dexie'
-import type { Exercise, InbodyScan, Photo, ScanDraft, Settings, Template, WeighIn, Workout, WorkoutSet } from './types'
+import type { CardioSession, Exercise, InbodyScan, Photo, ScanDraft, Settings, Template, WeighIn, Workout, WorkoutSet } from './types'
 
 export const DB_NAME = 'fitness-dashboard'
 export const SCHEMA_VERSION = 1
@@ -14,6 +14,7 @@ export class FitnessDb extends Dexie {
   sets!: EntityTable<WorkoutSet, 'id'>
   settings!: EntityTable<Settings, 'id'>
   drafts!: EntityTable<ScanDraft, 'id'>
+  cardio!: EntityTable<CardioSession, 'id'>
 
   constructor(name = DB_NAME) {
     super(name)
@@ -31,6 +32,8 @@ export class FitnessDb extends Dexie {
     })
     // v2: receipt recognition runs in the background and survives tab switches / app restarts.
     this.version(2).stores({ drafts: '++id, createdAt, status' })
+    // v3: cardio sessions
+    this.version(3).stores({ cardio: '++id, date' })
   }
 }
 
@@ -46,6 +49,7 @@ export const TABLE_NAMES = [
   'workouts',
   'sets',
   'settings',
+  'cardio',
 ] as const
 
 export type TableName = (typeof TABLE_NAMES)[number]

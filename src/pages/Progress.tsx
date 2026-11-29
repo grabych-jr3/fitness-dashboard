@@ -3,6 +3,7 @@ import TrendChart from '../charts/TrendChart.tsx'
 import Page from '../components/Page.tsx'
 import ActivityTab from '../progress/ActivityTab.tsx'
 import BalanceTab from '../progress/BalanceTab.tsx'
+import CardioTab from '../progress/CardioTab.tsx'
 import SegmentTrends from '../progress/SegmentTrends.tsx'
 import StrengthTab from '../progress/StrengthTab.tsx'
 import { useScans, useSettings, useWeightSeries } from '../data/hooks.ts'
@@ -10,7 +11,7 @@ import type { InbodyScan, Segments } from '../data/types.ts'
 import { Glass, Segmented } from '../glass'
 import { diff, fmt, fmtDate, fmtDelta } from '../lib/format.ts'
 
-type Tab = 'body' | 'strength' | 'balance' | 'activity'
+type Tab = 'body' | 'strength' | 'cardio' | 'balance' | 'activity'
 
 const SEGMENTS: { key: keyof Segments; label: string }[] = [
   { key: 'la', label: 'Ліва рука' },
@@ -130,6 +131,7 @@ export default function Progress() {
         options={[
           { value: 'body', label: 'Тіло' },
           { value: 'strength', label: 'Сила' },
+          { value: 'cardio', label: 'Кардіо' },
           { value: 'balance', label: 'Баланс' },
           { value: 'activity', label: 'Звички' },
         ]}
@@ -137,6 +139,7 @@ export default function Progress() {
       <div key={tab} className="lg-stack tab-anim">
       {tab === 'body' && <BodyTab />}
       {tab === 'strength' && <StrengthTab />}
+      {tab === 'cardio' && <CardioTab />}
       {tab === 'balance' && <BalanceTab />}
       {tab === 'activity' && <ActivityTab />}
       </div>

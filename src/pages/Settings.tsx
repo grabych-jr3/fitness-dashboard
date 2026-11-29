@@ -169,6 +169,7 @@ export default function Settings() {
 
       <Glass padded>
         <h2 className="lg-h2">Дні тренувань</h2>
+        <div className="lg-label days-label">Силові</div>
         <div className="day-chips" role="group" aria-label="Дні тренувань">
           {WEEKDAYS.map((d, i) => {
             const on = settings.trainingDays?.includes(i) ?? false
@@ -185,8 +186,36 @@ export default function Settings() {
             )
           })}
         </div>
+        <div className="lg-label days-label">Кардіо</div>
+        <div className="day-chips" role="group" aria-label="Дні кардіо">
+          {WEEKDAYS.map((d, i) => {
+            const on = settings.cardioDays?.includes(i) ?? false
+            return (
+              <button
+                key={d}
+                type="button"
+                className="day-chip day-chip--cardio"
+                aria-pressed={on}
+                onClick={() => updateSettings({ cardioDays: on ? settings.cardioDays!.filter((x) => x !== i) : [...(settings.cardioDays ?? []), i].sort((a, b) => a - b) })}
+              >
+                {d}
+              </button>
+            )
+          })}
+        </div>
+        <div className="lg-row cardio-goal-row">
+          <span>Ціль кардіо на тиждень</span>
+          <div className="lg-spacer" />
+          <button type="button" className="act-arrow" aria-label="Менше" onClick={() => updateSettings({ cardioGoalMinutes: Math.max(10, (settings.cardioGoalMinutes ?? 60) - 10) })}>
+            −
+          </button>
+          <b className="cardio-goal-value">{settings.cardioGoalMinutes ?? 60} хв</b>
+          <button type="button" className="act-arrow" aria-label="Більше" onClick={() => updateSettings({ cardioGoalMinutes: Math.min(600, (settings.cardioGoalMinutes ?? 60) + 10) })}>
+            +
+          </button>
+        </div>
         <p className="lg-muted se-hint" style={{ marginTop: 8 }}>
-          У ці дні на «Огляді» з'явиться нагадування з наступним шаблоном (A → B → C). Кількість днів — ціль для серії у Прогрес → Звички. Нагадування показуються в самому застосунку: iPhone не дає вебзастосункам ставити сповіщення без сервера.
+          У силові дні на «Огляді» з'явиться нагадування з наступним шаблоном (A → B → C), у кардіо-дні — план кардіо. Кількість силових днів — ціль для серії у Прогрес → Звички; ціль кардіо ділиться на кардіо-дні. Нагадування показуються в самому застосунку: iPhone не дає вебзастосункам ставити сповіщення без сервера.
         </p>
       </Glass>
 

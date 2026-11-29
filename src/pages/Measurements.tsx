@@ -23,7 +23,7 @@ export default function Measurements() {
   const [weighIn, setWeighIn] = useState(false)
   const [remove, setRemove] = useState<InbodyScan | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
-  const drafts = useLiveQuery(() => db.drafts.orderBy('createdAt').reverse().toArray(), [])
+  const drafts = useLiveQuery(() => db.drafts.orderBy('createdAt').reverse().filter((d) => d.kind !== 'cardio').toArray(), [])
 
   const onFile = async (file: File | undefined) => {
     if (camera.current) camera.current.value = ''
