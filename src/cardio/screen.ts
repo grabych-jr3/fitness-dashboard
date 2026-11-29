@@ -6,8 +6,9 @@ const num = { type: 'number', nullable: true }
 export const CARDIO_SCHEMA = {
   type: 'object',
   properties: {
-    machine: { type: 'string', nullable: true, enum: ['stairs', 'treadmill', 'bike', 'elliptical', 'rower', 'other'] },
-    minutes: { ...num, description: 'Total workout time in minutes (e.g. 30:15 -> 30.25)' },
+    // no enum here: an enum on a nullable field made structured output run on until the timeout
+    machine: { type: 'string', nullable: true, description: 'One of: stairs, treadmill, bike, elliptical, rower, other' },
+    minutes: num,
     level: num,
     floors: num,
     steps: num,
@@ -41,11 +42,24 @@ export interface CardioScreen {
 const n = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v.replace(',', '.'))) ? Number(v.replace(',', '.')) : undefined)
 const r = (v: number | undefined, digits = 1) => (v === undefined ? '' : String(Number(v.toFixed(digits))))
 
+const SYNONYMS: [RegExp, CardioMachine][] = [
+  [/stair|step|climb/, 'stairs'],
+  [/tread|run/, 'treadmill'],
+  [/bike|cycl/, 'bike'],
+  [/ellip|cross/, 'elliptical'],
+  [/row/, 'rower'],
+]
+function toMachine(v: unknown): CardioMachine | undefined {
+  if (typeof v !== 'string') return undefined
+  const t = v.toLowerCase().trim()
+  if (t === 'other') return 'other'
+  return SYNONYMS.find(([re]) => re.test(t))?.[1]
+}
+
 /** Gemini's JSON → form values (strings, empty when unknown). */
 export function screenToValues(raw: unknown): CardioScreen {
   const g = (raw ?? {}) as Record<string, unknown>
-  const machines: CardioMachine[] = ['stairs', 'treadmill', 'bike', 'elliptical', 'rower', 'other']
-  const machine = machines.includes(g.machine as CardioMachine) ? (g.machine as CardioMachine) : undefined
+  const machine = toMachine(g.machine)
   return {
     machine,
     values: {
@@ -63,6 +77,6 @@ export function screenToValues(raw: unknown): CardioScreen {
 }
 
 export async function recognizeCardioScreen(image: Blob, key: string, model: string = DEFAULT_GEMINI_MODEL, signal?: AbortSignal) {
-  const { raw, model: used } = await generateJson(image, key, model, CARDIO_PROMPT, CARDIO_SCHEMA, signal)
+  const { raw, model: used } = await generateJson(image, key, model, CARDIO_PROMPT, CARDIO_SCHEMA, signal, 30_000)
   return { ...screenToValues(raw), model: used }
 }

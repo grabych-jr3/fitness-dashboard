@@ -178,7 +178,8 @@ async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?:
     setProgress(id, { p, stage: 'ai' })
     ticker = setInterval(() => setProgress(id, { p: (p = Math.min(0.93, p + (0.95 - p) * 0.07)), stage: 'ai' }), 400)
     const controller = new AbortController()
-    const r = await withTimeout(screen.recognizeCardioScreen(image, aiKey, aiModel, controller.signal), 70_000, controller)
+    // up to 30 s per model, three models
+    const r = await withTimeout(screen.recognizeCardioScreen(image, aiKey, aiModel, controller.signal), 100_000, controller)
     const found = Object.values(r.values).filter(Boolean).length
     return {
       machine: r.machine,

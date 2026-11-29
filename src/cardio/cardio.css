@@ -55,3 +55,4 @@
 .prog-row.prog-row-btn:first-child { border-top: 0; }
 .cardio-fields > * { min-width: 0; }
 .cardio-fields .lg-input { width: 100%; box-sizing: border-box; }
+.cardio-draft .scan-toast-spinner { flex: none; width: 18px; height: 18px; }

@@ -12,6 +12,7 @@ export default function CardioRing({ minutes, goal, size = 96 }: { minutes: numb
     <div className="cardio-ring" style={{ width: size, height: size }} role="img" aria-label={`Кардіо: ${Math.round(minutes)} з ${goal} хвилин за тиждень`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} r={r} className="cardio-ring-track" strokeWidth={stroke} />
+        {first > 0 && (
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -21,6 +22,7 @@ export default function CardioRing({ minutes, goal, size = 96 }: { minutes: numb
           strokeDasharray={`${c * first} ${c}`}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
+        )}
         {over > 0 && (
           <circle cx={size / 2} cy={size / 2} r={r} className="cardio-ring-over" strokeWidth={stroke} strokeDasharray={`${c * over} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         )}

@@ -5,7 +5,7 @@ import { toIsoDate } from '../data/dates.ts'
 import { useSettings } from '../data/hooks.ts'
 import type { CardioMachine, ScanDraft } from '../data/types.ts'
 import { Button, Glass } from '../glass'
-import { discardScan, startCardioScan, useScanProgress } from '../measure/scanJobs.ts'
+import { discardScan, retryScan, startCardioScan, useScanProgress } from '../measure/scanJobs.ts'
 import { CARDIO_ACTION_LABEL, CARDIO_BADGE, cardioPlan, DEFAULT_GOAL_MINUTES, MACHINES, sessionTarget, weekMinutes } from './cardio.ts'
 import CardioEditor, { type CardioEdit } from './CardioEditor.tsx'
 import CardioRing from './CardioRing.tsx'
@@ -60,6 +60,9 @@ function Draft({ draft, onReview }: { draft: ScanDraft; onReview: () => void }) 
   return (
     <div className="cardio-draft">
       <span>{draft.error ?? 'Не вдалося розпізнати.'}</span>
+      <button type="button" className="ex-link" onClick={() => retryScan(draft.id!)}>
+        Ще раз
+      </button>
       <button type="button" className="ex-link" onClick={onReview}>
         Вручну
       </button>
