@@ -137,7 +137,7 @@ function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSessio
       </div>
       <div className="act-stats">
         <div>
-          <span className="lg-label">Тренувань</span>
+          <span className="lg-label">💪 Силових</span>
           <b>{s.count}</b>
           <span className="lg-muted">{s.count ? `${s.perWeek.toFixed(1)} на тиждень` : '—'}</span>
         </div>
@@ -146,12 +146,17 @@ function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSessio
           <b>{s.avgMinutes !== null ? fmtMinutes(s.avgMinutes) : '—'}</b>
           <span className="lg-muted">{s.totalMinutes ? `разом ${fmtMinutes(s.totalMinutes)}` : '—'}</span>
         </div>
+        <div className="act-stat--cardio">
+          <span className="lg-label">🏃 Кардіо</span>
+          <b>{cardioIn.length}</b>
+          <span className="lg-muted">{cardioIn.length ? `${(cardioIn.length / s.weeks).toFixed(1)} на тиждень` : '—'}</span>
+        </div>
+        <div className="act-stat--cardio">
+          <span className="lg-label">Кардіо, час</span>
+          <b>{cardioMin ? fmtMinutes(cardioMin) : '—'}</b>
+          <span className="lg-muted">{cardioIn.length ? `≈ ${fmtMinutes(cardioMin / cardioIn.length)} за раз` : '—'}</span>
+        </div>
       </div>
-      {cardioIn.length > 0 && (
-        <p className="act-cardio-line">
-          🏃 Кардіо: <b>{cardioIn.length}</b> {cardioIn.length === 1 ? 'сесія' : 'сесій'}, <b>{fmtMinutes(cardioMin)}</b>
-        </p>
-      )}
       {s.count > 0 || cardioIn.length > 0 ? (
         <>
           <h3 className="act-sub">Дні тижня</h3>

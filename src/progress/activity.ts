@@ -86,6 +86,8 @@ export interface PeriodStats {
   topDays: number[]
   /** workouts per week over the period */
   perWeek: number
+  /** length of the period in weeks */
+  weeks: number
 }
 
 export function periodStats(workouts: readonly Workout[], from: IsoDate, to: IsoDate): PeriodStats {
@@ -102,6 +104,7 @@ export function periodStats(workouts: readonly Workout[], from: IsoDate, to: Iso
     byWeekday,
     topDays: max > 0 ? byWeekday.flatMap((n, i) => (n === max ? [i] : [])) : [],
     perWeek: inRange.length / (days / 7),
+    weeks: days / 7,
   }
 }
 
