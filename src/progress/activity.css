@@ -39,4 +39,4 @@
 .heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
 .heat-legend .heat-1 { background: color-mix(in srgb, var(--accent) 70%, transparent); }
 .heat-legend .heat-cardio { background: var(--cardio, #ff375f); }
-.act-cardio-line { margin: 0 0 8px; font-size: 15px; }
+.act-stats > .act-stat--cardio { background: color-mix(in srgb, var(--cardio, #ff375f) 10%, transparent); }
