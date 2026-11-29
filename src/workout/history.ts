@@ -127,14 +127,20 @@ export interface MonthGroup<T> {
 
 /** Groups items (already sorted) by month of their workout date, keeping order. */
 export function groupByMonth<T extends { workout: Workout }>(items: readonly T[]): MonthGroup<T>[] {
+  return groupByMonthBy(items, (i) => i.workout.date)
+}
+
+/** Same as groupByMonth for any item with a date (workouts and cardio together). */
+export function groupByMonthBy<T>(items: readonly T[], dateOf: (item: T) => string): MonthGroup<T>[] {
   const groups: MonthGroup<T>[] = []
   for (const item of items) {
-    const key = item.workout.date.slice(0, 7)
+    const date = dateOf(item)
+    const key = date.slice(0, 7)
     let g = groups.at(-1)
     if (!g || g.key !== key) {
       g = groups.find((x) => x.key === key)
       if (!g) {
-        g = { key, label: monthLabel(item.workout.date), items: [] }
+        g = { key, label: monthLabel(date), items: [] }
         groups.push(g)
       }
     }

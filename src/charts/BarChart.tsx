@@ -12,6 +12,8 @@ export default function BarChart({
   height = 200,
   minLabelGap = 52,
   color = 'var(--accent)',
+  second,
+  legend,
 }: {
   labels: string[]
   values: number[]
@@ -21,17 +23,21 @@ export default function BarChart({
   /** minimum px between x labels before some are skipped */
   minLabelGap?: number
   color?: string
+  /** a second series drawn as a bar next to the first one */
+  second?: { values: number[]; color: string }
+  /** legend labels for [first, second] */
+  legend?: [string, string]
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
-  const d = domainOf(values, { includeZero: true })
+  const d = domainOf([...values, ...(second?.values ?? [])], { includeZero: true })
   const W = Math.max(width, 200)
   const padL = 34
   const padR = 8
   const padT = 10
   const padB = 24
   const band = (W - padL - padR) / Math.max(1, values.length)
-  const bw = Math.min(28, band * 0.62)
+  const bw = second ? Math.min(16, band * 0.34) : Math.min(28, band * 0.62)
   const y = linear(d.min, d.max, height - padB, padT)
   const every = Math.ceil(values.length / Math.max(1, Math.floor((W - padL) / minLabelGap)))
 
@@ -44,7 +50,21 @@ export default function BarChart({
   const t = hover !== null ? tip(hover) : null
 
   return (
-    <div className="svg-chart" ref={ref} style={{ height }}>
+    <div className="svg-chart" ref={ref} style={{ height: height + (legend ? 24 : 0) }}>
+      {legend && (
+        <div className="svg-legend">
+          <span>
+            <i style={{ background: color }} />
+            {legend[0]}
+          </span>
+          {second && (
+            <span>
+              <i style={{ background: second.color }} />
+              {legend[1]}
+            </span>
+          )}
+        </div>
+      )}
       {width > 0 && (
         <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
           {d.ticks.map((tk) => (
@@ -57,20 +77,25 @@ export default function BarChart({
           ))}
           {values.map((v, i) => {
             const cx = padL + band * i + band / 2
-            const top = y(Math.max(v, 0))
             return (
               <g key={i}>
-                {v > 0 && (
-                  <rect
-                    x={cx - bw / 2}
-                    y={top}
-                    width={bw}
-                    height={Math.max(0, y(0) - top)}
-                    rx={6}
-                    className={'svg-bar' + (hover !== null && hover !== i ? ' is-dim' : '')}
-                    style={{ fill: color, animationDelay: `${i * 0.03}s` }}
-                  />
-                )}
+                {[v, ...(second ? [second.values[i] ?? 0] : [])].map((val, k) => {
+                  if (!(val > 0)) return null
+                  const top2 = y(val)
+                  const x = second ? cx - bw - 1 + k * (bw + 2) : cx - bw / 2
+                  return (
+                    <rect
+                      key={k}
+                      x={x}
+                      y={top2}
+                      width={bw}
+                      height={Math.max(0, y(0) - top2)}
+                      rx={second ? 4 : 6}
+                      className={'svg-bar' + (hover !== null && hover !== i ? ' is-dim' : '')}
+                      style={{ fill: k === 0 ? color : second!.color, animationDelay: `${i * 0.03}s` }}
+                    />
+                  )
+                })}
                 {i % every === 0 && (
                   <text x={cx} y={height - 6} className="svg-tick" textAnchor="middle">
                     {labels[i]}
@@ -82,7 +107,7 @@ export default function BarChart({
         </svg>
       )}
       {t && hover !== null && (
-        <div className="svg-tip" style={{ left: Math.min(Math.max(padL + band * hover + band / 2 - 70, 0), W - 140), top: 0 }}>
+        <div className="svg-tip" style={{ left: Math.min(Math.max(padL + band * hover + band / 2 - 70, 0), W - 140), top: legend ? 24 : 0 }}>
           <b>{t.title}</b>
           {t.lines.map((l) => (
             <span key={l}>{l}</span>

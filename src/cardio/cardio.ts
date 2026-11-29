@@ -152,7 +152,7 @@ export function parseCardioForm(v: Record<string, string>): { ok: true; value: O
 }
 
 export function fmtCardio(s: CardioSession): string {
-  const parts = [`${s.minutes} хв`]
+  const parts = [`${Math.round(s.minutes)} хв`]
   if (s.level !== undefined) parts.push(`рів. ${s.level}`)
   if (s.floors !== undefined) parts.push(`${s.floors} пов.`)
   else if (s.steps !== undefined) parts.push(`${s.steps} кроків`)

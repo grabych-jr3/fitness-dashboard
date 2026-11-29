@@ -9,7 +9,7 @@ import type { CardioSession, Workout } from '../data/types.ts'
 import { MACHINES } from '../cardio/cardio.ts'
 import { Glass, Segmented } from '../glass'
 import { fmtDate } from '../lib/format.ts'
-import { durationMinutes, fmtMinutes, heatmap, monthTitle, periodBounds, periodStats, WEEKDAYS, WEEKDAYS_FULL, weekStreak, type PeriodKind } from './activity.ts'
+import { weekday, durationMinutes, fmtMinutes, heatmap, monthTitle, periodBounds, periodStats, WEEKDAYS, WEEKDAYS_FULL, weekStreak, type PeriodKind } from './activity.ts'
 import './activity.css'
 import '../cardio/cardio.css'
 
@@ -76,7 +76,7 @@ function Heatmap({ workouts, names, cardio }: { workouts: Workout[]; names: Map<
               pickedWs.length || pickedCardio.length
                 ? [
                     ...pickedWs.map((w) => `${w.templateId !== undefined ? (names.get(w.templateId) ?? 'шаблон') : 'вільне'}${durationMinutes(w) !== null ? `, ${fmtMinutes(durationMinutes(w)!)}` : ''}`),
-                    ...pickedCardio.map((c) => `${MACHINES[c.machine].emoji} кардіо ${c.minutes} хв`),
+                    ...pickedCardio.map((c) => `${MACHINES[c.machine].emoji} кардіо ${Math.round(c.minutes)} хв`),
                   ].join(' · ')
                 : 'відпочинок'
             }`
@@ -95,6 +95,10 @@ function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSessio
   const s = periodStats(workouts, from, to)
   const cardioIn = cardio.filter((c) => c.date >= from && c.date <= to)
   const cardioMin = cardioIn.reduce((a, c) => a + c.minutes, 0)
+  const cardioByWeekday = Array(7).fill(0)
+  for (const c of cardioIn) cardioByWeekday[weekday(c.date)]++
+  const cardioMax = Math.max(...cardioByWeekday)
+  const cardioTop = cardioMax > 0 ? cardioByWeekday.flatMap((n, i) => (n === cardioMax ? [i] : [])) : []
   const earliestOffset = first ? (+today.slice(0, 4) - +first.slice(0, 4)) * 12 + (+today.slice(5, 7) - +first.slice(5, 7)) : 0
 
   return (
@@ -148,12 +152,33 @@ function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSessio
           🏃 Кардіо: <b>{cardioIn.length}</b> {cardioIn.length === 1 ? 'сесія' : 'сесій'}, <b>{fmtMinutes(cardioMin)}</b>
         </p>
       )}
-      {s.count > 0 ? (
+      {s.count > 0 || cardioIn.length > 0 ? (
         <>
-          <h3 className="act-sub">Дні тижня (силові)</h3>
-          <BarChart minLabelGap={30} label="Тренування за днями тижня" labels={[...WEEKDAYS]} values={s.byWeekday} height={150} tip={(i) => ({ title: WEEKDAYS_FULL[i], lines: [`${s.byWeekday[i]} трен.`] })} />
+          <h3 className="act-sub">Дні тижня</h3>
+          <BarChart
+            minLabelGap={30}
+            label="Тренування і кардіо за днями тижня"
+            labels={[...WEEKDAYS]}
+            values={s.byWeekday}
+            second={{ values: cardioByWeekday, color: 'var(--cardio, #ff375f)' }}
+            legend={['силові', 'кардіо']}
+            height={150}
+            tip={(i) => ({ title: WEEKDAYS_FULL[i], lines: [`${s.byWeekday[i]} силов.`, `${cardioByWeekday[i]} кардіо`] })}
+          />
           <p className="lg-muted chart-note">
-            Найчастіше: <b>{s.topDays.map((d) => WEEKDAYS_FULL[d]).join(', ')}</b>. Тривалість — від «почати» до «завершити»; тренування довші за 4 год не враховуються.
+            Найчастіше:{' '}
+            {s.topDays.length > 0 && (
+              <>
+                силові — <b>{s.topDays.map((d) => WEEKDAYS_FULL[d]).join(', ')}</b>
+                {cardioTop.length > 0 ? '; ' : '. '}
+              </>
+            )}
+            {cardioTop.length > 0 && (
+              <>
+                кардіо — <b>{cardioTop.map((d) => WEEKDAYS_FULL[d]).join(', ')}</b>.{' '}
+              </>
+            )}
+            Тривалість — від «почати» до «завершити»; тренування довші за 4 год не враховуються.
           </p>
         </>
       ) : (
