@@ -59,3 +59,31 @@ describe('screenToValues', async () => {
     expect(screenToValues({ machine: 'spaceship' }).machine).toBeUndefined()
   })
 })
+
+describe('Gemini for machine screens', () => {
+  it('maps loose machine names', async () => {
+    const { screenToValues } = await import('./screen.ts')
+    expect(screenToValues({ machine: 'StairMaster stair climber' }).machine).toBe('stairs')
+    expect(screenToValues({ machine: 'Treadmill' }).machine).toBe('treadmill')
+    expect(screenToValues({ machine: null }).machine).toBeUndefined()
+  })
+
+  it('a hanging request moves on to the next model instead of eating the whole timeout', async () => {
+    const { generateJson } = await import('../ocr/gemini.ts')
+    const calls: string[] = []
+    const orig = globalThis.fetch
+    globalThis.fetch = ((url: string, init: RequestInit) => {
+      calls.push(url)
+      if (url.includes('gemini-3.8-flash'))
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+      return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"minutes": 30}' }] } }] }), { status: 200 }))
+    }) as typeof fetch
+    try {
+      const r = await generateJson(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'gemini-3.8-flash', 'p', {}, undefined, 50)
+      expect(r).toEqual({ raw: { minutes: 30 }, model: 'gemini-3.6-flash' })
+      expect(calls).toHaveLength(2)
+    } finally {
+      globalThis.fetch = orig
+    }
+  })
+})

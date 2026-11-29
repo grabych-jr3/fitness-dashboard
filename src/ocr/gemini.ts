@@ -220,6 +220,8 @@ export async function generateJson(
   prompt: string,
   schema: object,
   signal?: AbortSignal,
+  /** abort a single request after this long and try the next format/model */
+  perCallMs?: number,
 ): Promise<{ raw: unknown; model: string }> {
   const data = await blobToBase64(image)
   const bodies = requestBodies(data, image.type || 'image/jpeg', prompt, schema)
@@ -227,15 +229,27 @@ export async function generateJson(
   let lastError: unknown
   for (const m of models) {
     for (const body of bodies) {
+      const attempt = new AbortController()
+      const onAbort = () => attempt.abort()
+      signal?.addEventListener('abort', onAbort)
+      let timedOut = false
+      const timer = perCallMs ? setTimeout(() => ((timedOut = true), attempt.abort()), perCallMs) : undefined
       try {
-        return { raw: extractJson(await call(m, key, body, signal)), model: m }
+        return { raw: extractJson(await call(m, key, body, attempt.signal)), model: m }
       } catch (e) {
+        if (timedOut && !signal?.aborted) {
+          lastError = new GeminiError(0, `${m} не відповів за ${Math.round(perCallMs! / 1000)} с`)
+          break // this model hangs: try the next one
+        }
         lastError = e
         const badKey = e instanceof GeminiError && (e.status === 401 || e.status === 403 || (e.status === 400 && /api key/i.test(e.message)))
         if (badKey || e instanceof TypeError || (e instanceof DOMException && e.name === 'AbortError')) throw e // other models won't help
         if (e instanceof GeminiError && e.status === 400 && !/api key/i.test(e.message)) continue // try older body format
         if (e instanceof GeminiError && e.status === 0) continue // unusable answer: try the next format
         break // other errors: next model or give up
+      } finally {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
       }
     }
   }
