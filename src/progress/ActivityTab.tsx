@@ -162,6 +162,7 @@ function Stats({ workouts, cardio }: { workouts: Workout[]; cardio: CardioSessio
             values={s.byWeekday}
             second={{ values: cardioByWeekday, color: 'var(--cardio, #ff375f)' }}
             legend={['силові', 'кардіо']}
+            integer
             height={150}
             tip={(i) => ({ title: WEEKDAYS_FULL[i], lines: [`${s.byWeekday[i]} силов.`, `${cardioByWeekday[i]} кардіо`] })}
           />

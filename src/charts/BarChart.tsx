@@ -3,6 +3,15 @@ import { domainOf, fmtTick, linear } from './scale.ts'
 import { useWidth } from './useWidth.ts'
 import './charts.css'
 
+function integerDomain(max: number): { min: number; max: number; ticks: number[] } {
+  const top = Math.max(1, Math.ceil(max))
+  const step = Math.max(1, Math.ceil(top / 4))
+  const ticks: number[] = []
+  for (let t = 0; t <= top; t += step) ticks.push(t)
+  if (ticks.at(-1)! < top) ticks.push(ticks.at(-1)! + step)
+  return { min: 0, max: ticks.at(-1)!, ticks }
+}
+
 /** Simple SVG bar chart (weekly volume). */
 export default function BarChart({
   labels,
@@ -14,6 +23,7 @@ export default function BarChart({
   color = 'var(--accent)',
   second,
   legend,
+  integer = false,
 }: {
   labels: string[]
   values: number[]
@@ -27,10 +37,13 @@ export default function BarChart({
   second?: { values: number[]; color: string }
   /** legend labels for [first, second] */
   legend?: [string, string]
+  /** counts: only whole-number ticks */
+  integer?: boolean
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
-  const d = domainOf([...values, ...(second?.values ?? [])], { includeZero: true })
+  const d0 = domainOf([...values, ...(second?.values ?? [])], { includeZero: true })
+  const d = integer ? integerDomain(d0.max) : d0
   const W = Math.max(width, 200)
   const padL = 34
   const padR = 8
@@ -79,10 +92,12 @@ export default function BarChart({
             const cx = padL + band * i + band / 2
             return (
               <g key={i}>
-                {[v, ...(second ? [second.values[i] ?? 0] : [])].map((val, k) => {
+                {[v, ...(second ? [second.values[i] ?? 0] : [])].map((val, k, all) => {
                   if (!(val > 0)) return null
                   const top2 = y(val)
-                  const x = second ? cx - bw - 1 + k * (bw + 2) : cx - bw / 2
+                  // two bars side by side under the label; a lone bar stays centred on it
+                  const pair = all.filter((x) => x > 0).length > 1
+                  const x = pair ? cx - bw - 1 + k * (bw + 2) : cx - bw / 2
                   return (
                     <rect
                       key={k}
