@@ -373,3 +373,24 @@ export async function prepareForAi(file: Blob, longSide = 2400): Promise<Blob> {
     img.close()
   }
 }
+
+/** Whole photo, just scaled down to a JPEG (for screens, where there's no paper to crop to). */
+export async function resizeForAi(file: Blob, longSide = 1600): Promise<Blob> {
+  const img = await decodeImage(file)
+  try {
+    const size = fitLongSide(img.width, img.height, Math.min(longSide, Math.max(img.width, img.height)))
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas 2D недоступний')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img.source, 0, 0, size.width, size.height)
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88))
+    canvas.width = canvas.height = 0
+    if (!blob) throw new Error('Не вдалося підготувати фото')
+    return blob
+  } finally {
+    img.close()
+  }
+}

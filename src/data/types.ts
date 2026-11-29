@@ -154,6 +154,12 @@ export interface Settings {
   aiModel?: string
   /** planned training weekdays, 0 = Monday … 6 = Sunday */
   trainingDays?: number[]
+  /** planned cardio weekdays, 0 = Monday … 6 = Sunday */
+  cardioDays?: number[]
+  /** weekly cardio target, minutes (default 60) */
+  cardioGoalMinutes?: number
+  /** a running cardio timer: when it was started (ms) */
+  cardioStartedAt?: number
   /** 'YYYY-MM' of the month whose InBody reminder was dismissed */
   inbodyReminderDismissed?: string
 }
@@ -177,14 +183,44 @@ export interface PersonalRecord {
 export type MuscleVolume = Record<MuscleGroup, number>
 
 /** A receipt photo being recognised (or waiting for the user to confirm). Not backed up. */
+export type CardioMachine = 'stairs' | 'treadmill' | 'bike' | 'elliptical' | 'rower' | 'other'
+export type CardioEffort = 'easy' | 'moderate' | 'hard'
+
+/** One cardio session (done on its own day, not inside a strength workout). */
+export interface CardioSession {
+  id?: number
+  date: IsoDate
+  machine: CardioMachine
+  minutes: number
+  /** machine resistance / level */
+  level?: number
+  floors?: number
+  steps?: number
+  distanceKm?: number
+  /** km/h */
+  speed?: number
+  /** % */
+  incline?: number
+  /** calories shown by the machine */
+  kcalMachine?: number
+  /** average heart rate, if the machine showed it */
+  avgHr?: number
+  effort: CardioEffort
+  createdAt: number
+}
+
 export interface ScanDraft {
   id?: number
+  /** what the photo is: an InBody receipt (default) or a cardio machine screen */
+  kind?: 'inbody' | 'cardio'
   photoId: number
   createdAt: number
   status: 'processing' | 'done' | 'error'
   /** Recognition attempts so far (a background tab or a killed app restarts it). */
   attempts: number
   result?: {
+    /** for cardio drafts: the recognised machine */
+    machine?: CardioMachine
     values: Record<string, string> & { date: string }
     issues: { field: string; message: string }[]
     confidence?: number

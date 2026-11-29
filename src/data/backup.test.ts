@@ -80,6 +80,20 @@ describe('backup', () => {
     expect(await db.exercises.count()).toBe(exercises)
   })
 
+  it('keeps cardio and accepts backups made before cardio existed', async () => {
+    await seedIfEmpty()
+    await db.cardio.add({ date: '2026-11-30', machine: 'stairs', minutes: 30, level: 8, floors: 90, effort: 'moderate', createdAt: 1 })
+    const backup = await exportAll()
+    await resetDb()
+    expect((await importAll(JSON.stringify(backup))).cardio).toBe(1)
+    expect((await db.cardio.toArray())[0]).toMatchObject({ machine: 'stairs', floors: 90 })
+
+    const old = JSON.parse(JSON.stringify(backup))
+    delete old.tables.cardio
+    expect((await importAll(old)).cardio).toBe(0)
+    expect(await db.cardio.count()).toBe(0)
+  })
+
   it('requestPersistentStorage is safe without the Storage API', async () => {
     await expect(requestPersistentStorage()).resolves.toBe(false)
   })

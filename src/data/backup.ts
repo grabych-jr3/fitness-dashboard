@@ -2,6 +2,7 @@ import { isIsoDate } from './dates'
 import { db, SCHEMA_VERSION, TABLE_NAMES } from './db'
 import {
   MUSCLE_GROUPS,
+  type CardioSession,
   type Exercise,
   type InbodyScan,
   type MuscleGroup,
@@ -31,6 +32,8 @@ export interface BackupTables {
   workouts: Workout[]
   sets: WorkoutSet[]
   settings: Settings[]
+  /** absent in backups made before cardio existed */
+  cardio: CardioSession[]
 }
 
 export interface BackupFile {
@@ -83,7 +86,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 export async function exportAll(): Promise<BackupFile> {
   // One read transaction gives a consistent snapshot of every table.
   const t = await db.transaction('r', TABLE_NAMES.map((n) => db.table(n)), async () => {
-    const [inbodyScans, weighIns, photos, exercises, templates, workouts, sets, settings] = await Promise.all([
+    const [inbodyScans, weighIns, photos, exercises, templates, workouts, sets, settings, cardio] = await Promise.all([
       db.inbodyScans.toArray(),
       db.weighIns.toArray(),
       db.photos.toArray(),
@@ -92,10 +95,11 @@ export async function exportAll(): Promise<BackupFile> {
       db.workouts.toArray(),
       db.sets.toArray(),
       db.settings.toArray(),
+      db.cardio.toArray(),
     ])
     // The API key never leaves the phone, not even in a backup file.
     const safeSettings = settings.map(({ aiKey: _omit, ...rest }) => rest as Settings)
-    return { inbodyScans, weighIns, photos, exercises, templates, workouts, sets, settings: safeSettings }
+    return { inbodyScans, weighIns, photos, exercises, templates, workouts, sets, settings: safeSettings, cardio }
   })
 
   // Blob reading happens after the transaction (non-IndexedDB awaits would auto-commit it).
@@ -162,6 +166,15 @@ const validators: Record<keyof BackupTables, (r: Rec) => boolean> = {
     isGroups(r.secondary) &&
     typeof r.archived === 'boolean' &&
     (r.weightStep === undefined || (isNum(r.weightStep) && r.weightStep >= 0)),
+  cardio: (r) =>
+    isOptId(r.id) &&
+    isIsoDate(r.date) &&
+    typeof r.machine === 'string' &&
+    isNum(r.minutes) &&
+    r.minutes >= 0 &&
+    ['easy', 'moderate', 'hard'].includes(r.effort as string) &&
+    ['level', 'floors', 'steps', 'distanceKm', 'speed', 'incline', 'kcalMachine', 'avgHr'].every((k) => isOptNum(r[k])) &&
+    isNum(r.createdAt),
   templates: (r) =>
     isOptId(r.id) &&
     typeof r.name === 'string' &&
@@ -197,7 +210,10 @@ const validators: Record<keyof BackupTables, (r: Rec) => boolean> = {
     isNum(r.restSeconds) &&
     isOptNum(r.lastBackupAt) &&
     (r.trainingDays === undefined || (Array.isArray(r.trainingDays) && r.trainingDays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))) &&
-    (r.inbodyReminderDismissed === undefined || typeof r.inbodyReminderDismissed === 'string'),
+    (r.inbodyReminderDismissed === undefined || typeof r.inbodyReminderDismissed === 'string') &&
+    (r.cardioDays === undefined || (Array.isArray(r.cardioDays) && r.cardioDays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))) &&
+    isOptNum(r.cardioGoalMinutes) &&
+    isOptNum(r.cardioStartedAt),
 }
 
 /** Checks the structure of a parsed backup; throws BackupValidationError with a Ukrainian message. */
@@ -212,6 +228,8 @@ export function validateBackup(raw: unknown): BackupFile {
   if (!isRec(raw.tables)) throw new BackupValidationError('У бекапі немає таблиць')
 
   const tables = raw.tables
+  // Backups from before cardio existed have no such table.
+  if (tables.cardio === undefined) tables.cardio = []
   for (const name of TABLE_NAMES) {
     const rows = tables[name]
     if (!Array.isArray(rows)) throw new BackupValidationError(`Таблиця «${name}» відсутня або пошкоджена`)
@@ -267,6 +285,7 @@ export async function importAll(file: unknown, options: ImportOptions = { mode: 
       db.workouts.bulkAdd(t.workouts),
       db.sets.bulkAdd(t.sets),
       db.settings.bulkAdd(settings),
+      db.cardio.bulkAdd(t.cardio),
     ])
   })
 
@@ -279,6 +298,7 @@ export async function importAll(file: unknown, options: ImportOptions = { mode: 
     workouts: t.workouts.length,
     sets: t.sets.length,
     settings: t.settings.length,
+    cardio: t.cardio.length,
   }
 }
 

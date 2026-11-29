@@ -9,6 +9,9 @@ import type { Exercise, Workout as WorkoutT, WorkoutSet } from '../data/types.ts
 import { Button, Glass, Sheet } from '../glass'
 import { addExercise, discardWorkout, exerciseOrder, finishWorkout, startWorkout } from '../workout/actions.ts'
 import ExerciseBlock from '../workout/ExerciseBlock.tsx'
+import CardioCard from '../cardio/CardioCard.tsx'
+import { toIsoDate } from '../data/dates.ts'
+import { weekday as weekdayIndex } from '../progress/activity.ts'
 import FinishSummary from '../workout/FinishSummary.tsx'
 import { InbodyReminder } from '../workout/Reminders.tsx'
 import ExercisePicker from '../workout/ExercisePicker.tsx'
@@ -119,6 +122,9 @@ export default function Workout() {
   const exercises = useExercises({ includeArchived: true })
   const names = useMemo(() => new Map((exercises ?? []).map((e) => [e.id!, e.name])), [exercises])
   const [summary, setSummary] = useState<NextStep[] | null>(null)
+  const appSettings = useSettings()
+  // on a cardio day cardio goes first (fixed per day, so the card never jumps while in use)
+  const cardioFirst = !!appSettings.cardioDays?.includes(weekdayIndex(toIsoDate()))
   const summarySheet = <FinishSummary steps={summary} onClose={() => setSummary(null)} />
 
   if (active === undefined) return <Page title="Тренування" />
@@ -134,6 +140,7 @@ export default function Workout() {
     <Page title="Тренування">
       {summarySheet}
       <InbodyReminder />
+      {cardioFirst && <CardioCard />}
       {(templates ?? []).map((t) => (
         <div key={t.id} className="tpl-card-wrap">
           <Glass padded interactive as="button" type="button" className="tpl-card tpl-card--editable" onClick={() => startWorkout(t.id)}>
@@ -163,6 +170,7 @@ export default function Workout() {
       <Button block onClick={() => startWorkout()}>
         Вільне тренування
       </Button>
+      {!cardioFirst && <CardioCard />}
       <HistoryList />
     </Page>
   )

@@ -53,6 +53,16 @@ export async function startScan(file: Blob): Promise<number> {
   return id
 }
 
+/** A photo of a cardio machine's screen: recognised in the background like a receipt. */
+export async function startCardioScan(file: Blob): Promise<number> {
+  const id = await db.transaction('rw', [db.photos, db.drafts], async () => {
+    const photoId = (await db.photos.add({ blob: file, createdAt: Date.now() })) as number
+    return (await db.drafts.add({ photoId, kind: 'cardio', createdAt: Date.now(), status: 'processing', attempts: 0 })) as number
+  })
+  void run(id)
+  return id
+}
+
 /** Restarts drafts that were interrupted (app suspended/closed mid-request). */
 export async function resumePendingScans(): Promise<void> {
   const pending = await db.drafts.where('status').equals('processing').toArray()
@@ -121,7 +131,7 @@ async function run(id: number): Promise<void> {
       return
     }
     const settings = await db.settings.get('main')
-    const result = await recognize(id, photo.blob, settings?.aiKey, settings?.aiModel)
+    const result = draft.kind === 'cardio' ? await recognizeCardio(id, photo.blob, settings?.aiKey, settings?.aiModel) : await recognize(id, photo.blob, settings?.aiKey, settings?.aiModel)
     // Drafts may have been discarded meanwhile.
     if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'done', result })
   } catch (e) {
@@ -131,6 +141,10 @@ async function run(id: number): Promise<void> {
       // resumePendingScans() picks it up when the app is visible again.
       const d = await db.drafts.get(id)
       if (d) await db.drafts.update(id, { attempts: Math.max(0, d.attempts - 1) })
+      return
+    }
+    if (e instanceof CardioScanError) {
+      if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'error', error: e.message })
       return
     }
     const step = (e as { step?: string }).step
@@ -147,6 +161,38 @@ async function run(id: number): Promise<void> {
   } finally {
     running.delete(id)
     setProgress(id, null)
+  }
+}
+
+class CardioScanError extends Error {}
+
+/** Machine screens are read only by Gemini (the on-device reader is tuned for receipts). */
+async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?: string): Promise<NonNullable<ScanDraft['result']>> {
+  if (!aiKey) throw new CardioScanError('Для фото тренажера потрібен ключ Gemini (Налаштування). Можна ввести цифри вручну.')
+  if (!navigator.onLine) throw new CardioScanError('Немає інтернету — спробуй пізніше або введи вручну.')
+  let ticker: ReturnType<typeof setInterval> | undefined
+  try {
+    const [{ resizeForAi }, screen] = await Promise.all([import('../ocr/preprocess.ts'), import('../cardio/screen.ts')])
+    const image = await resizeForAi(file)
+    let p = 0.12
+    setProgress(id, { p, stage: 'ai' })
+    ticker = setInterval(() => setProgress(id, { p: (p = Math.min(0.93, p + (0.95 - p) * 0.07)), stage: 'ai' }), 400)
+    const controller = new AbortController()
+    const r = await withTimeout(screen.recognizeCardioScreen(image, aiKey, aiModel, controller.signal), 70_000, controller)
+    const found = Object.values(r.values).filter(Boolean).length
+    return {
+      machine: r.machine,
+      values: { ...r.values, date: toIsoDate() },
+      issues: r.values.minutes ? [] : [{ field: 'minutes', message: 'Gemini не знайшов час — вкажи його.' }],
+      source: `Gemini (${r.model})`,
+      note: found === 0 ? 'На фото не видно цифр тренажера — введи їх вручну.' : undefined,
+    }
+  } catch (e) {
+    if (document.visibilityState === 'hidden') throw Object.assign(new Error('interrupted'), { interrupted: true })
+    const { describeGeminiError } = await import('../ocr/gemini.ts')
+    throw new CardioScanError(e instanceof Error && e.message === 'timeout' ? 'Gemini не відповів вчасно.' : describeGeminiError(e))
+  } finally {
+    if (ticker) clearInterval(ticker)
   }
 }
 

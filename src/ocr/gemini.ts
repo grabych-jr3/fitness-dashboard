@@ -104,11 +104,11 @@ export function describeGeminiError(e: unknown): string {
 }
 
 /** Request bodies to try, newest API shape first (the structured-output keys changed over time). */
-export function requestBodies(imageBase64: string, mimeType: string): object[] {
-  const contents = [{ role: 'user', parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }]
+export function requestBodies(imageBase64: string, mimeType: string, prompt: string = GEMINI_PROMPT, schema: object = GEMINI_SCHEMA): object[] {
+  const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }]
   return [
-    { contents, generationConfig: { temperature: 0, responseFormat: { text: { mimeType: 'application/json', schema: GEMINI_SCHEMA } } } },
-    { contents, generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: GEMINI_SCHEMA } },
+    { contents, generationConfig: { temperature: 0, responseFormat: { text: { mimeType: 'application/json', schema } } } },
+    { contents, generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } },
     { contents, generationConfig: { temperature: 0, responseMimeType: 'application/json' } },
   ]
 }
@@ -209,25 +209,26 @@ async function call(model: string, key: string, body: object, signal?: AbortSign
 }
 
 /**
- * Recognises a receipt image with Gemini. Tries the newest structured-output request
- * format, then older ones (400 = format not understood); on a missing/limited model
- * (404/429) falls back to the next free model.
+ * Sends an image with a prompt and gets JSON back. Tries the newest structured-output
+ * request format, then older ones (400 = format not understood); on a missing/limited
+ * model (404/429) falls back to the next free model.
  */
-export async function recognizeWithGemini(
+export async function generateJson(
   image: Blob,
   key: string,
   model: string = DEFAULT_GEMINI_MODEL,
+  prompt: string,
+  schema: object,
   signal?: AbortSignal,
-): Promise<{ parsed: ParsedScan; raw: unknown; model: string }> {
+): Promise<{ raw: unknown; model: string }> {
   const data = await blobToBase64(image)
-  const bodies = requestBodies(data, image.type || 'image/jpeg')
+  const bodies = requestBodies(data, image.type || 'image/jpeg', prompt, schema)
   const models = [model, ...GEMINI_MODELS.filter((m) => m !== model)]
   let lastError: unknown
   for (const m of models) {
     for (const body of bodies) {
       try {
-        const raw = extractJson(await call(m, key, body, signal))
-        return { parsed: geminiToParsed(raw), raw, model: m }
+        return { raw: extractJson(await call(m, key, body, signal)), model: m }
       } catch (e) {
         lastError = e
         const badKey = e instanceof GeminiError && (e.status === 401 || e.status === 403 || (e.status === 400 && /api key/i.test(e.message)))
@@ -239,6 +240,17 @@ export async function recognizeWithGemini(
     }
   }
   throw lastError
+}
+
+/** Recognises an InBody receipt image with Gemini. */
+export async function recognizeWithGemini(
+  image: Blob,
+  key: string,
+  model: string = DEFAULT_GEMINI_MODEL,
+  signal?: AbortSignal,
+): Promise<{ parsed: ParsedScan; raw: unknown; model: string }> {
+  const { raw, model: used } = await generateJson(image, key, model, GEMINI_PROMPT, GEMINI_SCHEMA, signal)
+  return { parsed: geminiToParsed(raw), raw, model: used }
 }
 
 /** Cheap key check for the Settings screen. */
