@@ -226,6 +226,10 @@ export interface ScanDraft {
     confidence?: number
     source?: string
     note?: string
+    /** one line per Gemini request, for «Деталі розпізнавання» */
+    diagnostics?: string[]
   }
   error?: string
+  /** Gemini requests made before the scan failed */
+  diagnostics?: string[]
 }

@@ -3,6 +3,7 @@ import { db } from '../data/db.ts'
 import { toIsoDate } from '../data/dates.ts'
 import { Button, Sheet } from '../glass'
 import type { ParseIssue } from '../ocr/types.ts'
+import RecognitionDetails from './RecognitionDetails.tsx'
 import { completeScan } from './scanJobs.ts'
 import { FAT_FIELDS, LEAN_FIELDS, MAIN_FIELDS, toScan, type FieldDef, type FormValues } from './scanForm.ts'
 
@@ -20,6 +21,8 @@ export type EditorInput = {
   /** Who read the receipt, e.g. 'Gemini' or 'Tesseract', and an optional note (fallback reason). */
   source?: string
   note?: string
+  /** Gemini requests behind this result («Деталі розпізнавання») */
+  diagnostics?: string[]
 }
 
 /** Confirmation / edit form for an InBody scan. Fields the OCR doubts are highlighted. */
@@ -90,6 +93,7 @@ export default function ScanEditor({ input, onClose }: { input: EditorInput | nu
       <div className="lg-stack">
         {photoUrl && <img className="scan-photo" src={photoUrl} alt="Фото чека" />}
         {input.note && <p className="scan-note">{input.note}</p>}
+        <RecognitionDetails lines={input.diagnostics} />
         {input.confidence !== undefined && (
           <p className={'scan-summary ' + (input.issues.length ? 'bal-warn' : 'stat-good')}>
             {input.source ? `${input.source}: ` : ''}

@@ -1,13 +1,14 @@
 /** Reading a cardio machine's display from a photo with Gemini. */
-import { DEFAULT_GEMINI_MODEL, generateJson } from '../ocr/gemini.ts'
+import { DEFAULT_GEMINI_MODEL, generateJson, type GeminiAttempt } from '../ocr/gemini.ts'
 import type { CardioMachine } from '../data/types.ts'
 
-const num = { type: 'number', nullable: true }
+/** Standard JSON Schema (nullable = type array); gemini.ts derives the OpenAPI flavour from it. */
+const num = { type: ['number', 'null'] }
 export const CARDIO_SCHEMA = {
   type: 'object',
   properties: {
     // no enum here: an enum on a nullable field made structured output run on until the timeout
-    machine: { type: 'string', nullable: true, description: 'One of: stairs, treadmill, bike, elliptical, rower, other' },
+    machine: { type: ['string', 'null'], description: 'One of: stairs, treadmill, bike, elliptical, rower, other' },
     minutes: num,
     level: num,
     floors: num,
@@ -76,7 +77,7 @@ export function screenToValues(raw: unknown): CardioScreen {
   }
 }
 
-export async function recognizeCardioScreen(image: Blob, key: string, model: string = DEFAULT_GEMINI_MODEL, signal?: AbortSignal) {
-  const { raw, model: used } = await generateJson(image, key, model, CARDIO_PROMPT, CARDIO_SCHEMA, signal, 30_000)
-  return { ...screenToValues(raw), model: used }
+export async function recognizeCardioScreen(image: Blob, key: string, model: string = DEFAULT_GEMINI_MODEL, signal?: AbortSignal, log?: GeminiAttempt[]) {
+  const { raw, model: used, attempts } = await generateJson(image, key, model, CARDIO_PROMPT, CARDIO_SCHEMA, signal, 30_000, { log })
+  return { ...screenToValues(raw), model: used, attempts }
 }

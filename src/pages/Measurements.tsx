@@ -48,6 +48,7 @@ export default function Measurements() {
       confidence: r?.confidence,
       source: r?.source,
       note: r?.note,
+      diagnostics: r?.diagnostics ?? d.diagnostics,
       photo: photo?.blob,
       photoId: d.photoId,
       draftId: d.id,
