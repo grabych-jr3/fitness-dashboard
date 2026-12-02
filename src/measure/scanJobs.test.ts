@@ -5,10 +5,10 @@ import { resetDb } from '../data/testUtils.ts'
 import { parseInbodyText } from '../ocr/parse.ts'
 import CLEAN from '../ocr/__fixtures__/inbody-2026-11-01.txt?raw'
 
-const gemini = vi.hoisted(() => ({ impl: null as null | (() => Promise<unknown>) }))
-vi.mock('../ocr/preprocess.ts', () => ({ prepareForAi: async (b: Blob) => b }))
+const gemini = vi.hoisted(() => ({ impl: null as null | ((...args: unknown[]) => Promise<unknown>) }))
+vi.mock('../ocr/preprocess.ts', () => ({ prepareForAi: async (b: Blob) => b, resizeForAi: async (b: Blob) => b }))
 vi.mock('../ocr/gemini.ts', () => ({
-  recognizeWithGemini: () => gemini.impl!(),
+  recognizeWithGemini: (...args: unknown[]) => gemini.impl!(...args),
   describeGeminiError: (e: unknown) => String(e),
 }))
 vi.mock('../ocr/engine.ts', () => ({
@@ -73,6 +73,29 @@ describe('background scans', () => {
     await until(async () => (await db.drafts.get(id))?.status === 'done')
     const d = (await db.drafts.get(id))!
     expect(d.result?.source).toBe('Звичайне розпізнавання')
+    expect(d.result?.note).toContain('Використано звичайне розпізнавання')
+  })
+
+  it('stores the Gemini attempts of a success and passes the whole photo for a retry', async () => {
+    let retry: (() => Promise<Blob>) | undefined
+    gemini.impl = async (...args: unknown[]) => {
+      retry = (args[4] as { retryImage: () => Promise<Blob> }).retryImage
+      return { parsed: parseInbodyText(CLEAN), model: 'gemini-3.8-flash', attempts: [{ model: 'gemini-3.8-flash', format: 'a', status: 400, message: 'bad' }, { model: 'gemini-3.8-flash', format: 'b', status: 200, message: 'OK' }] }
+    }
+    const id = await startScan(photo())
+    await until(async () => (await db.drafts.get(id))?.status === 'done')
+    expect((await db.drafts.get(id))?.result?.diagnostics).toEqual(['gemini-3.8-flash · a · 400 · bad', 'gemini-3.8-flash · b · 200 · OK'])
+    expect(await retry!()).toBeInstanceOf(Blob)
+  })
+
+  it('explains in the note why Gemini failed and keeps its attempts when falling back', async () => {
+    gemini.impl = async () => {
+      throw Object.assign(new Error('quota'), { attempts: [{ model: 'gemini-3.8-flash', format: 'a', status: 429, message: 'quota' }] })
+    }
+    const id = await startScan(photo())
+    await until(async () => (await db.drafts.get(id))?.status === 'done')
+    const d = (await db.drafts.get(id))!
+    expect(d.result?.diagnostics).toEqual(['gemini-3.8-flash · a · 429 · quota'])
     expect(d.result?.note).toContain('Використано звичайне розпізнавання')
   })
 

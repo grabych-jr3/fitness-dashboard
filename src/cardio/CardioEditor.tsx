@@ -3,6 +3,7 @@ import { toIsoDate } from '../data/dates.ts'
 import type { CardioEffort, CardioMachine, CardioSession } from '../data/types.ts'
 import { Button, Sheet } from '../glass'
 import { eatBack, EFFORT_HINT, EFFORT_LABEL, estimateKcal, FIELD_LABEL, MACHINE_ORDER, MACHINES, parseCardioForm } from './cardio.ts'
+import RecognitionDetails from '../measure/RecognitionDetails.tsx'
 import { deleteCardio, saveCardio, useCurrentWeight } from './data.ts'
 import './cardio.css'
 
@@ -15,6 +16,7 @@ export interface CardioEdit {
   draftId?: number
   source?: string
   note?: string
+  diagnostics?: string[]
 }
 
 const KEYS = ['minutes', 'level', 'floors', 'steps', 'distanceKm', 'speed', 'incline', 'kcalMachine', 'avgHr'] as const
@@ -83,6 +85,7 @@ function Form({ edit, onClose }: { edit: CardioEdit; onClose: () => void }) {
           {edit.note}
         </p>
       )}
+      <RecognitionDetails lines={edit.diagnostics} />
       <div className="machine-grid" role="group" aria-label="Тренажер">
         {MACHINE_ORDER.map((m) => (
           <button key={m} type="button" className="machine-chip" aria-pressed={machine === m} onClick={() => setMachine(m)}>

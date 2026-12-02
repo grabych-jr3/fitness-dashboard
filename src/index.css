@@ -200,6 +200,9 @@ select.lg-input { appearance: none; -webkit-appearance: none; }
   .goal-bar-fill, .seg-bar-fill, .bal-fill { transform-origin: left center; animation: lg-grow 1s 0.15s var(--lg-ease) both; }
 }
 .scan-note { margin: 0; font-size: 13px; color: var(--muted); background: var(--fill); border-radius: 12px; padding: 8px 12px; }
+.scan-details { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.scan-details summary { cursor: pointer; padding: 2px 0; }
+.scan-details ul { margin: 4px 0 0; padding-left: 16px; overflow-wrap: anywhere; }
 .measure-ai-hint { margin: -6px 0 14px; font-size: 14px; color: var(--fg-2); }
 .measure-ai-hint a, .set-text a { color: var(--accent); font-weight: 600; }
 .display-info { font-size: 11px; opacity: 0.7; }

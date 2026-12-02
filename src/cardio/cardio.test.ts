@@ -80,7 +80,8 @@ describe('Gemini for machine screens', () => {
     }) as typeof fetch
     try {
       const r = await generateJson(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'gemini-3.8-flash', 'p', {}, undefined, 50)
-      expect(r).toEqual({ raw: { minutes: 30 }, model: 'gemini-3.6-flash' })
+      expect(r).toMatchObject({ raw: { minutes: 30 }, model: 'gemini-3.6-flash' })
+      expect(r.attempts.map((a) => `${a.model}/${a.format}/${a.status}`)).toEqual(['gemini-3.8-flash/a/0', 'gemini-3.6-flash/a/200'])
       expect(calls).toHaveLength(2)
     } finally {
       globalThis.fetch = orig

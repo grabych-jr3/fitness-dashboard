@@ -11,6 +11,7 @@ import { useSyncExternalStore } from 'react'
 import { db } from '../data/db.ts'
 import { toIsoDate } from '../data/dates.ts'
 import type { ScanDraft } from '../data/types.ts'
+import { formatAttempts, type GeminiAttempt } from '../ocr/diagnostics.ts'
 import { valuesFromParsed } from './scanForm.ts'
 
 export type ScanStage = 'ai' | 'preprocess' | 'load' | 'recognize' | 'parse' | 'done'
@@ -70,7 +71,7 @@ export async function resumePendingScans(): Promise<void> {
 }
 
 export async function retryScan(id: number): Promise<void> {
-  await db.drafts.update(id, { status: 'processing', error: undefined, attempts: 0 })
+  await db.drafts.update(id, { status: 'processing', error: undefined, diagnostics: undefined, attempts: 0 })
   void run(id)
 }
 
@@ -144,7 +145,7 @@ async function run(id: number): Promise<void> {
       return
     }
     if (e instanceof CardioScanError) {
-      if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'error', error: e.message })
+      if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'error', error: e.message, diagnostics: e.diagnostics })
       return
     }
     const step = (e as { step?: string }).step
@@ -157,20 +158,28 @@ async function run(id: number): Promise<void> {
             : 'Для першого розпізнавання потрібен інтернет (~7 МБ). Потім працює офлайн.'
           : 'Не вдалося розпізнати цифри на фото.'
     const detail = e instanceof Error ? e.message : String(e)
-    if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'error', error: `${text} (${detail})` })
+    const attempts = (e as { attempts?: GeminiAttempt[] }).attempts
+    if (await db.drafts.get(id)) await db.drafts.update(id, { status: 'error', error: `${text} (${detail})`, diagnostics: attempts?.length ? formatAttempts(attempts) : undefined })
   } finally {
     running.delete(id)
     setProgress(id, null)
   }
 }
 
-class CardioScanError extends Error {}
+class CardioScanError extends Error {
+  diagnostics?: string[]
+  constructor(message: string, diagnostics?: string[]) {
+    super(message)
+    this.diagnostics = diagnostics
+  }
+}
 
 /** Machine screens are read only by Gemini (the on-device reader is tuned for receipts). */
 async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?: string): Promise<NonNullable<ScanDraft['result']>> {
   if (!aiKey) throw new CardioScanError('Для фото тренажера потрібен ключ Gemini (Налаштування). Можна ввести цифри вручну.')
   if (!navigator.onLine) throw new CardioScanError('Немає інтернету — спробуй пізніше або введи вручну.')
   let ticker: ReturnType<typeof setInterval> | undefined
+  const log: GeminiAttempt[] = []
   try {
     const [{ resizeForAi }, screen] = await Promise.all([import('../ocr/preprocess.ts'), import('../cardio/screen.ts')])
     const image = await resizeForAi(file)
@@ -178,8 +187,8 @@ async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?:
     setProgress(id, { p, stage: 'ai' })
     ticker = setInterval(() => setProgress(id, { p: (p = Math.min(0.93, p + (0.95 - p) * 0.07)), stage: 'ai' }), 400)
     const controller = new AbortController()
-    // up to 30 s per model, three models
-    const r = await withTimeout(screen.recognizeCardioScreen(image, aiKey, aiModel, controller.signal), 100_000, controller)
+    // up to 30 s per request; the log survives a timeout so the failure can be explained
+    const r = await withTimeout(screen.recognizeCardioScreen(image, aiKey, aiModel, controller.signal, log), 100_000, controller)
     const found = Object.values(r.values).filter(Boolean).length
     return {
       machine: r.machine,
@@ -187,11 +196,13 @@ async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?:
       issues: r.values.minutes ? [] : [{ field: 'minutes', message: 'Gemini не знайшов час — вкажи його.' }],
       source: `Gemini (${r.model})`,
       note: found === 0 ? 'На фото не видно цифр тренажера — введи їх вручну.' : undefined,
+      diagnostics: formatAttempts(r.attempts),
     }
   } catch (e) {
     if (document.visibilityState === 'hidden') throw Object.assign(new Error('interrupted'), { interrupted: true })
     const { describeGeminiError } = await import('../ocr/gemini.ts')
-    throw new CardioScanError(e instanceof Error && e.message === 'timeout' ? 'Gemini не відповів вчасно.' : describeGeminiError(e))
+    const attempts = (e as { attempts?: GeminiAttempt[] }).attempts ?? log
+    throw new CardioScanError(e instanceof Error && e.message === 'timeout' ? 'Gemini не відповів вчасно.' : describeGeminiError(e), formatAttempts(attempts))
   } finally {
     if (ticker) clearInterval(ticker)
   }
@@ -199,23 +210,28 @@ async function recognizeCardio(id: number, file: Blob, aiKey?: string, aiModel?:
 
 async function recognize(id: number, file: Blob, aiKey?: string, aiModel?: string): Promise<NonNullable<ScanDraft['result']>> {
   let note: string | undefined
+  const log: GeminiAttempt[] = []
+  let diagnostics: string[] | undefined
   // 1. Gemini, when the user added a key and we're online.
   if (aiKey && navigator.onLine) {
     let ticker: ReturnType<typeof setInterval> | undefined
     try {
-      const [{ prepareForAi }, gemini] = await Promise.all([import('../ocr/preprocess.ts'), import('../ocr/gemini.ts')])
-      const image = await prepareForAi(file)
+      const [preprocess, gemini] = await Promise.all([import('../ocr/preprocess.ts'), import('../ocr/gemini.ts')])
+      const image = await preprocess.prepareForAi(file)
       let p = 0.12
       setProgress(id, { p, stage: 'ai' })
       // The API reports no progress; creep the bar so it doesn't look frozen.
       ticker = setInterval(() => setProgress(id, { p: (p = Math.min(0.93, p + (0.95 - p) * 0.07)), stage: 'ai' }), 400)
       const controller = new AbortController()
-      const { parsed, model } = await withTimeout(gemini.recognizeWithGemini(image, aiKey, aiModel, controller.signal), 70_000, controller)
+      // The paper crop may have cut the receipt: if it yields nothing, the whole photo gets one more try.
+      const retryImage = () => preprocess.resizeForAi(file, 2400)
+      const { parsed, model, attempts } = await withTimeout(gemini.recognizeWithGemini(image, aiKey, aiModel, controller.signal, { retryImage, log }), 110_000, controller)
       return {
         values: valuesFromParsed(parsed, toIsoDate()),
         issues: parsed.issues,
         confidence: parsed.confidence,
         source: `Gemini (${model})`,
+        diagnostics: formatAttempts(attempts),
       }
     } catch (e) {
       console.error(e)
@@ -223,6 +239,7 @@ async function recognize(id: number, file: Blob, aiKey?: string, aiModel?: strin
       // instead of silently falling back to the weaker on-device reader.
       if (document.visibilityState === 'hidden') throw Object.assign(new Error('interrupted'), { interrupted: true })
       const { describeGeminiError } = await import('../ocr/gemini.ts')
+      diagnostics = formatAttempts((e as { attempts?: GeminiAttempt[] }).attempts ?? log)
       note = `${e instanceof Error && e.message === 'timeout' ? 'Gemini не відповів вчасно.' : describeGeminiError(e)} Використано звичайне розпізнавання.`
     } finally {
       if (ticker) clearInterval(ticker)
@@ -238,6 +255,7 @@ async function recognize(id: number, file: Blob, aiKey?: string, aiModel?: strin
     confidence: parsed.confidence,
     source: aiKey ? 'Звичайне розпізнавання' : undefined,
     note: note ?? (aiKey ? undefined : 'Порада: додай ключ Gemini в Налаштуваннях — він читає термочек значно точніше.'),
+    diagnostics: diagnostics?.length ? diagnostics : undefined,
   }
 }
 

@@ -98,7 +98,7 @@ export default function CardioCard() {
     setEdit({ machine, values: { minutes: String(m), level: plan.level !== undefined ? String(plan.level) : '' } })
   }
   const review = (d: ScanDraft) => {
-    if (d.status === 'done' && d.result) setEdit({ draftId: d.id, machine: d.result.machine ?? machine, values: d.result.values, source: d.result.source, note: d.result.note })
+    if (d.status === 'done' && d.result) setEdit({ draftId: d.id, machine: d.result.machine ?? machine, values: d.result.values, source: d.result.source, note: d.result.note, diagnostics: d.result.diagnostics })
     else setEdit({ draftId: d.id, machine })
   }
 

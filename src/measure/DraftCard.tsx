@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { db } from '../data/db.ts'
 import type { ScanDraft } from '../data/types.ts'
 import { Button, Glass } from '../glass'
+import RecognitionDetails from './RecognitionDetails.tsx'
 import { discardScan, retryScan, useScanProgress, type ScanStage } from './scanJobs.ts'
 
 const stageText: Record<ScanStage, string> = {
@@ -44,12 +45,14 @@ export default function DraftCard({ draft, onReview }: { draft: ScanDraft; onRev
                 {draft.result?.source ? `${draft.result.source}. ` : ''}
                 {draft.result?.issues.length ? `${draft.result.issues.length} полів варто перевірити.` : 'Перевір цифри і збережи.'}
               </div>
+              <RecognitionDetails lines={draft.result?.diagnostics} />
             </>
           )}
           {draft.status === 'error' && (
             <>
               <div className="draft-title form-error">Не вдалося розпізнати</div>
               <div className="lg-muted draft-sub">{draft.error}</div>
+              <RecognitionDetails lines={draft.diagnostics} />
             </>
           )}
         </div>
