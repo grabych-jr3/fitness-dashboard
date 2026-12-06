@@ -72,6 +72,9 @@ export const SEED_EXERCISES: readonly SeedExercise[] = [
   { name: 'Згинання ніг сидячи', kind: 'isolation', primary: ['hamstrings'], secondary: [] },
   { name: 'Згинання ніг лежачи', kind: 'isolation', primary: ['hamstrings'], secondary: ['calves'] },
   { name: 'Підйом на носки стоячи', kind: 'isolation', primary: ['calves'], secondary: [] },
+  // there is no separate adductor/abductor group: both count towards the glutes (editable)
+  { name: 'Зведення ніг у тренажері', kind: 'isolation', primary: ['glutes'], secondary: ['hamstrings'] },
+  { name: 'Розведення ніг у тренажері', kind: 'isolation', primary: ['glutes'], secondary: [] },
   // Arms
   { name: 'Згинання на біцепс зі штангою', kind: 'isolation', primary: ['biceps'], secondary: [] },
   { name: 'Згинання на біцепс на похилій лаві', kind: 'isolation', primary: ['biceps'], secondary: [] },
@@ -143,6 +146,31 @@ export const FIRST_SCAN: Omit<InbodyScan, 'id' | 'createdAt'> = {
   fat: { ra: 0.1, la: 0.1, tr: 2.1, rl: 1.1, ll: 1.1 },
 }
 
+/** Exercises added to the catalogue after launch: given to existing databases once. */
+export const ADDED_EXERCISES: readonly string[] = ['Зведення ніг у тренажері', 'Розведення ніг у тренажері']
+
+/**
+ * Adds catalogue exercises that appeared in later versions to an existing database.
+ * Each name is offered only once (remembered in settings), so a deleted or renamed
+ * exercise never comes back; an existing exercise with the same name is left alone.
+ */
+export async function addNewExercises(): Promise<number> {
+  return db.transaction('rw', [db.settings, db.exercises], async () => {
+    const settings = await db.settings.get('main')
+    if (!settings) return 0
+    const done = new Set(settings.addedExercises ?? [])
+    const pending = ADDED_EXERCISES.filter((n) => !done.has(n))
+    if (pending.length === 0) return 0
+    const existing = new Set((await db.exercises.toArray()).map((e) => e.name.toLocaleLowerCase('uk')))
+    const toAdd = SEED_EXERCISES.filter((e) => pending.includes(e.name) && !existing.has(e.name.toLocaleLowerCase('uk'))).map(
+      ({ name, primary, secondary }): Exercise => ({ name, primary: [...primary], secondary: [...secondary], archived: false }),
+    )
+    if (toAdd.length) await db.exercises.bulkAdd(toAdd)
+    await db.settings.update('main', { addedExercises: [...done, ...pending] })
+    return toAdd.length
+  })
+}
+
 /**
  * Seeds a fresh database. The presence of the `settings` row marks the DB as
  * initialised, so deleting seeded rows later (or importing a backup) never
@@ -184,7 +212,8 @@ export async function seedIfEmpty(): Promise<boolean> {
       await db.inbodyScans.add({ ...structuredClone(FIRST_SCAN), createdAt: Date.now() })
     }
 
-    await db.settings.put(structuredClone(DEFAULT_SETTINGS))
+    // a fresh catalogue already has every exercise
+    await db.settings.put({ ...structuredClone(DEFAULT_SETTINGS), addedExercises: [...ADDED_EXERCISES] })
     return true
   })
 }

@@ -213,6 +213,7 @@ const validators: Record<keyof BackupTables, (r: Rec) => boolean> = {
     (r.inbodyReminderDismissed === undefined || typeof r.inbodyReminderDismissed === 'string') &&
     (r.cardioDays === undefined || (Array.isArray(r.cardioDays) && r.cardioDays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))) &&
     isOptNum(r.cardioGoalMinutes) &&
+    (r.addedExercises === undefined || (Array.isArray(r.addedExercises) && r.addedExercises.every((x) => typeof x === 'string'))) &&
     isOptNum(r.cardioStartedAt),
 }
 

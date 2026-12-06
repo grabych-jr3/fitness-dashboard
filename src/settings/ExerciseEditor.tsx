@@ -111,10 +111,14 @@ function ExerciseSheet({ exercise, all, onClose }: { exercise: Exercise | null; 
   )
 }
 
+/** Exercises shown before «Показати всі»; search always looks through all of them. */
+const PREVIEW = 5
+
 export default function ExerciseEditor() {
   const exercises = useExercises({ includeArchived: true })
   const [editing, setEditing] = useState<Exercise | 'new' | null>(null)
   const [q, setQ] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const close = useCallback(() => setEditing(null), [])
 
   const list = useMemo(() => {
@@ -134,7 +138,7 @@ export default function ExerciseEditor() {
       <p className="lg-muted set-text">Торкнись вправи, щоб змінити назву і групи м'язів. Приховані вправи не пропонуються при додаванні, але їхня історія лишається.</p>
       <input className="lg-input se-search" type="search" placeholder="Пошук вправи" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="scan-list">
-        {list.map((e) => (
+        {(q.trim() || showAll ? list : list.slice(0, PREVIEW)).map((e) => (
           <div key={e.id} className={'se-ex-row' + (e.archived ? ' ex-archived' : '')}>
             <button type="button" className="se-row-btn" onClick={() => setEditing(e)}>
               <span className="se-row-main">
@@ -152,6 +156,11 @@ export default function ExerciseEditor() {
         ))}
         {exercises && list.length === 0 && <p className="lg-muted se-empty">Нічого не знайдено.</p>}
       </div>
+      {!q.trim() && list.length > PREVIEW && (
+        <Button block className="se-more" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Згорнути' : `Показати всі вправи (${list.length})`}
+        </Button>
+      )}
       {editing && <ExerciseSheet key={editing === 'new' ? 'new' : editing.id} exercise={editing === 'new' ? null : editing} all={exercises ?? []} onClose={close} />}
     </Glass>
   )
