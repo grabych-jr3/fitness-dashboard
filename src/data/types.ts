@@ -160,6 +160,8 @@ export interface Settings {
   cardioGoalMinutes?: number
   /** a running cardio timer: when it was started (ms) */
   cardioStartedAt?: number
+  /** catalogue exercises already offered to this database (see addNewExercises) */
+  addedExercises?: string[]
   /** 'YYYY-MM' of the month whose InBody reminder was dismissed */
   inbodyReminderDismissed?: string
 }

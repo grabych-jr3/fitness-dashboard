@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db'
-import { DEFAULT_SETTINGS, FIRST_SCAN, isForbiddenExercise, REP_RANGES, SEED_EXERCISES, seedIfEmpty } from './seed'
+import { ADDED_EXERCISES, DEFAULT_SETTINGS, FIRST_SCAN, isForbiddenExercise, REP_RANGES, SEED_EXERCISES, seedIfEmpty } from './seed'
 import { resetDb } from './testUtils'
 
 beforeEach(resetDb)
@@ -11,7 +11,7 @@ describe('seedIfEmpty', () => {
     expect(await seedIfEmpty()).toBe(true)
     expect(await db.exercises.count()).toBe(SEED_EXERCISES.length)
     expect(await db.templates.count()).toBe(3)
-    expect(await db.settings.get('main')).toEqual(DEFAULT_SETTINGS)
+    expect(await db.settings.get('main')).toEqual({ ...DEFAULT_SETTINGS, addedExercises: [...ADDED_EXERCISES] })
     const scans = await db.inbodyScans.toArray()
     expect(scans).toHaveLength(1)
     expect(scans[0]).toMatchObject(FIRST_SCAN)
@@ -84,5 +84,26 @@ describe('seed content', () => {
       for (const item of t.items) exercises.get(item.exerciseId)!.primary.forEach((g) => covered.add(g))
     for (const g of ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'calves'])
       expect(covered.has(g), g).toBe(true)
+  })
+})
+
+describe('addNewExercises', () => {
+  it('gives new catalogue exercises to an existing database once', async () => {
+    const { addNewExercises, ADDED_EXERCISES, seedIfEmpty } = await import('./seed')
+    const { db } = await import('./db')
+    await seedIfEmpty()
+    // a fresh database already has them and nothing is added twice
+    expect(await addNewExercises()).toBe(0)
+    for (const n of ADDED_EXERCISES) expect(await db.exercises.where('name').equals(n).count()).toBe(1)
+
+    // an older database: without the exercises and without the marker
+    await db.exercises.where('name').anyOf([...ADDED_EXERCISES]).delete()
+    await db.settings.update('main', { addedExercises: undefined })
+    expect(await addNewExercises()).toBe(2)
+    expect(await addNewExercises()).toBe(0)
+
+    // deleted by the user later: stays deleted
+    await db.exercises.where('name').equals(ADDED_EXERCISES[0]).delete()
+    expect(await addNewExercises()).toBe(0)
   })
 })
